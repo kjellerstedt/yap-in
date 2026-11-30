@@ -382,7 +382,7 @@
   .title .re-review { --tone: var(--amber); }
   .pr.compact .title .compact-author { display: inline; color: var(--muted); font-weight: 400; margin-right: 10px; }
   /* A done row is one line, so a long title is cut short rather than pushing its number and badges onto a second line. */
-  .pr.compact .title { display: flex; align-items: baseline; white-space: nowrap; }
+  .pr.compact .title { display: flex; align-items: baseline; white-space: nowrap; padding-right: 72px; }
   .pr.compact .title > * { flex: none; }
   .pr.compact .title > a { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pr.compact .title .num { margin-left: .3em; }
