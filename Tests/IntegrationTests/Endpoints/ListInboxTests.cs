@@ -42,7 +42,8 @@ public sealed class ListInboxTests
         Assert.Equal("2026-11-20T09:00:00Z", approved.UpdatedAt);
         Assert.Equal("acme/search", approved.Repo);
         Assert.Equal("acme", approved.Owner);
-        Assert.Equal(new CommentCountsResponse(Human: 2, Bot: 1), approved.Comments);
+        // Conversation comments (2 human, 1 bot) plus inline review threads, counted by who opened each (3 human, 2 bot).
+        Assert.Equal(new CommentCountsResponse(Human: 5, Bot: 3), approved.Comments);
         Assert.Equal(["team:cx"], approved.ReviewRequests);
         Assert.Equal("SUCCESS", approved.Checks);
         Assert.Null(prs["A"].MyReview);

@@ -35,6 +35,7 @@ internal sealed record PullRequestNode(
     ActorNode? Author,
     RepositoryNode? Repository,
     CommentConnection? Comments,
+    NodeList<ReviewThreadNode>? ReviewThreads,
     NodeList<LabelNode>? Labels,
     NodeList<LoginNode>? Assignees,
     NodeList<ReviewRequestNode>? ReviewRequests,
@@ -70,6 +71,8 @@ internal sealed record RepositoryNode(string NameWithOwner, string Name, LoginNo
 internal sealed record CommentConnection(int TotalCount, IReadOnlyList<CommentNode?> Nodes);
 
 internal sealed record CommentNode(TypedActorNode? Author);
+
+internal sealed record ReviewThreadNode(CommentConnection? Comments);
 
 internal sealed record TypedActorNode([property: JsonPropertyName("__typename")] string? TypeName, string? Login);
 

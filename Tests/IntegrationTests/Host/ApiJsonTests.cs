@@ -28,7 +28,7 @@ public sealed class ApiJsonTests
         Assert.Equal("2026-11-20T09:00:00Z", pr.GetProperty("updatedAt").GetString());
         Assert.Equal(JsonValueKind.Null, pr.GetProperty("myReview").ValueKind);
         Assert.Equal(JsonValueKind.Null, pr.GetProperty("stack").ValueKind);
-        Assert.Equal(1, pr.GetProperty("comments").GetProperty("bot").GetInt32());
+        Assert.Equal(3, pr.GetProperty("comments").GetProperty("bot").GetInt32());
     }
 
     [Theory]

@@ -102,6 +102,8 @@ internal static partial class GitHubResponses
          "author":{"login":"__AUTHOR__","avatarUrl":"https://avatars.example/u"},
          "repository":{"nameWithOwner":"acme/search","name":"search","owner":{"login":"acme"},"isPrivate":true},
          "comments":{"totalCount":3,"nodes":[{"author":{"__typename":"Bot","login":"ci"}},{"author":{"__typename":"User","login":"a"}}]},
+         "reviewThreads":{"nodes":[{"comments":{"totalCount":3,"nodes":[{"author":{"__typename":"User","login":"b"}}]}},
+                                   {"comments":{"totalCount":2,"nodes":[{"author":{"__typename":"User","login":"codex[bot]"}}]}}]},
          "labels":{"nodes":[{"name":"bug","color":"ff0000"}]},"assignees":{"nodes":[]},
          "reviewRequests":{"nodes":[{"requestedReviewer":{"__typename":"Team","slug":"cx"}}]},
          "latestReviews":{"nodes":__REVIEWS__},

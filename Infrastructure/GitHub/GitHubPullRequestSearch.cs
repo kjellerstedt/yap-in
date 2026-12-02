@@ -28,6 +28,7 @@ internal sealed partial class GitHubPullRequestSearch(IProcessRunner processRunn
           author { login avatarUrl }
           repository { nameWithOwner name owner { login } isPrivate }
           comments(last: 100) { totalCount nodes { author { __typename login } } }
+          reviewThreads(last: 50) { nodes { comments(first: 1) { totalCount nodes { author { __typename login } } } } }
           labels(first: 10) { nodes { name color } }
           assignees(first: 10) { nodes { login } }
           reviewRequests(first: 20) {
@@ -271,7 +272,7 @@ internal sealed partial class GitHubPullRequestSearch(IProcessRunner processRunn
             Author: node.Author?.Login ?? "ghost",
             AuthorAvatar: node.Author?.AvatarUrl,
             IsPrivate: node.Repository.IsPrivate,
-            Comments: CountCommentsByAuthorKind(node.Comments),
+            Comments: CountCommentsByAuthorKind(node.Comments, node.ReviewThreads),
             Labels: (node.Labels?.Nodes ?? []).OfType<LabelNode>().Select(label => new Label(label.Name, label.Color)).ToList(),
             Assignees: (node.Assignees?.Nodes ?? []).OfType<LoginNode>().Select(assignee => assignee.Login).OfType<string>().ToList(),
             ReviewRequests: ReviewRequestNames(node.ReviewRequests),
@@ -295,14 +296,29 @@ internal sealed partial class GitHubPullRequestSearch(IProcessRunner processRunn
     private static DateTimeOffset? ToTime(string? timestamp) =>
         DateTimeOffset.TryParse(timestamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ? time : null;
 
-    // Only the latest 100 comments carry authors; anything older is counted as human.
-    private static CommentCounts CountCommentsByAuthorKind(CommentConnection? comments)
+    // Only the latest 100 conversation comments carry authors; anything older is counted as human. Inline review comments
+    // count by who opened their thread (the latest 50 threads), which keeps a 100-result search page under GitHub's node limit.
+    private static CommentCounts CountCommentsByAuthorKind(CommentConnection? comments, NodeList<ReviewThreadNode>? reviewThreads)
     {
-        if (comments is null) return new CommentCounts(0, 0);
-        var botComments = comments.Nodes.Count(comment =>
-            comment?.Author is { } author && (author.TypeName == "Bot" || BotLogin().IsMatch(author.Login ?? "")));
-        return new CommentCounts(comments.TotalCount - botComments, botComments);
+        var humanCount = 0;
+        var botCount = 0;
+        if (comments is not null)
+        {
+            var botComments = comments.Nodes.Count(comment => IsBot(comment?.Author));
+            humanCount += comments.TotalCount - botComments;
+            botCount += botComments;
+        }
+        foreach (var thread in (reviewThreads?.Nodes ?? []).OfType<ReviewThreadNode>())
+        {
+            if (thread.Comments is not { } threadComments) continue;
+            if (IsBot(threadComments.Nodes.FirstOrDefault()?.Author)) botCount += threadComments.TotalCount;
+            else humanCount += threadComments.TotalCount;
+        }
+        return new CommentCounts(humanCount, botCount);
     }
+
+    private static bool IsBot(TypedActorNode? author) =>
+        author is not null && (author.TypeName == "Bot" || BotLogin().IsMatch(author.Login ?? ""));
 
     private static List<string> ReviewRequestNames(NodeList<ReviewRequestNode>? reviewRequests) =>
         (reviewRequests?.Nodes ?? [])
