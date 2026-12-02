@@ -20,7 +20,8 @@ internal sealed class InboxService(IPullRequestSearch pullRequestSearch, TimePro
 
     public async Task<Inbox> RebuildAsync(InboxQuery query, CancellationToken cancellationToken)
     {
-        var inbox = await pullRequestSearch.BuildInboxAsync(query, cancellationToken);
+        var cachedPullRequests = inboxByQuery.TryGetValue(query, out var cachedInbox) ? cachedInbox.PullRequests : [];
+        var inbox = await pullRequestSearch.BuildInboxAsync(query, cachedPullRequests, cancellationToken);
         inboxByQuery[query] = inbox;
         return inbox;
     }

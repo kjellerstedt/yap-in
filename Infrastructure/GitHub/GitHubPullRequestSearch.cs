@@ -16,6 +16,7 @@ internal sealed partial class GitHubPullRequestSearch(IProcessRunner processRunn
     // Pull requests asked for by id or address, and merge states, go ten at a time. GitHub works out merge state per pull
     // request on request, which makes it the costly field: in the search it made a 38-pull-request result time out (HTTP 502).
     private const int LookupBatchSize = 10;
+    private const int ChangeCheckBatchSize = 100; // the most ids GitHub takes in one nodes() lookup
     private const string UnknownMergeStateStatus = "UNKNOWN"; // until WithMergeStateStatusAsync looks it up
     // The open view also shows pull requests merged within this window, so a just-merged one doesn't vanish.
     private static readonly TimeSpan RecentlyMergedWindow = TimeSpan.FromHours(12);
@@ -41,12 +42,31 @@ internal sealed partial class GitHubPullRequestSearch(IProcessRunner processRunn
         }
         """;
 
+    // Enough to tell whether a cached pull request is out of date. GitHub charges a query by how many nested lists it could
+    // return, so the full fields cost about 50 times as much per pull request (mostly the first comment of each review
+    // thread); they are fetched only for a pull request that is new or changed. updatedAt moves with comments, reviews,
+    // pushes, labels and requests, but not with checks finishing or mergeability, so those are asked for too.
+    private const string ChangeCheckFields = """
+        ... on PullRequest {
+          id updatedAt state mergeable reviewDecision
+          commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } } } }
+          stack { number size }
+          stackEntry { position }
+        }
+        """;
+
     private const string SearchQuery = $$"""
         query($q: String!, $after: String) {
           search(query: $q, type: ISSUE, first: 100, after: $after) {
             pageInfo { hasNextPage endCursor }
-            nodes { {{PullRequestFields}} }
+            nodes { {{ChangeCheckFields}} }
           }
+        }
+        """;
+
+    private const string ChangeCheckByIdQuery = $$"""
+        query($ids: [ID!]!) {
+          nodes(ids: $ids) { {{ChangeCheckFields}} }
         }
         """;
 
@@ -62,7 +82,7 @@ internal sealed partial class GitHubPullRequestSearch(IProcessRunner processRunn
         }
         """;
 
-    public async Task<Inbox> BuildInboxAsync(InboxQuery query, CancellationToken cancellationToken)
+    public async Task<Inbox> BuildInboxAsync(InboxQuery query, IReadOnlyList<PullRequest> cachedPullRequests, CancellationToken cancellationToken)
     {
         var viewer = await gitHubViewer.GetAsync(cancellationToken);
         var searches = SearchScopes(query).SelectMany(RelationSearches).ToList();
@@ -70,26 +90,62 @@ internal sealed partial class GitHubPullRequestSearch(IProcessRunner processRunn
             (search.Relation, Nodes: await SearchAsync(search.Query, cancellationToken))));
 
         // A pull request found by several searches carries each of their relations; "involved" only when nothing else.
-        var relationsById = new Dictionary<string, (PullRequestNode Node, List<PullRequestRelation> Relations)>();
+        var foundById = new Dictionary<string, (PullRequestNode ChangeCheck, IReadOnlyList<PullRequestRelation> Relations)>();
         foreach (var (relation, nodes) in results)
         {
-            foreach (var node in nodes)
+            foreach (var node in nodes.Where(node => node.Id is not null))
             {
-                if (node.Id is null) continue;
-                if (relationsById.TryGetValue(node.Id, out var entry) == false)
-                {
-                    entry = (node, []);
-                    relationsById[node.Id] = entry;
-                }
-                if (relation != PullRequestRelation.Involved) entry.Relations.Add(relation);
+                var relations = foundById.TryGetValue(node.Id!, out var found) ? found.Relations : [];
+                if (relation != PullRequestRelation.Involved) relations = [.. relations, relation];
+                foundById[node.Id!] = (node, relations);
             }
         }
+        foreach (var (id, found) in foundById.Where(found => found.Value.Relations.Count == 0).ToList())
+            foundById[id] = (found.ChangeCheck, [PullRequestRelation.Involved]);
 
-        var pullRequests = relationsById.Values
-            .Select(entry => ToPullRequest(entry.Node, viewer, entry.Relations.Count > 0 ? entry.Relations : [PullRequestRelation.Involved]))
-            .OfType<PullRequest>()
-            .ToList();
+        var pullRequests = await CurrentPullRequestsAsync(foundById, cachedPullRequests, viewer, cancellationToken);
         return new Inbox(viewer, timeProvider.GetUtcNow(), await WithMergeStateStatusAsync(pullRequests, cancellationToken));
+    }
+
+    /// <summary>
+    /// Each pull request found, as its cached copy when the change check shows it unchanged, and otherwise fetched in full.
+    /// One that GitHub no longer returns in full is left out.
+    /// </summary>
+    private async Task<List<PullRequest>> CurrentPullRequestsAsync(
+        Dictionary<string, (PullRequestNode ChangeCheck, IReadOnlyList<PullRequestRelation> Relations)> foundById,
+        IReadOnlyList<PullRequest> cachedPullRequests, GitHubLogin viewer, CancellationToken cancellationToken)
+    {
+        var cachedById = cachedPullRequests.ToDictionary(pullRequest => pullRequest.Id);
+        var changedIds = foundById
+            .Where(found => cachedById.TryGetValue(found.Key, out var cached) == false || IsUnchanged(cached, found.Value.ChangeCheck) == false)
+            .Select(found => found.Key)
+            .ToHashSet();
+        var batches = await Task.WhenAll(changedIds.Chunk(LookupBatchSize).Select(ids => PullRequestsByIdAsync(ByIdQuery, ids, cancellationToken)));
+        var fetchedById = batches.SelectMany(batch => batch).Where(node => node.Id is not null).ToDictionary(node => node.Id!);
+
+        var pullRequests = new List<PullRequest>();
+        foreach (var (id, found) in foundById)
+        {
+            var pullRequest = changedIds.Contains(id)
+                ? fetchedById.TryGetValue(id, out var fetched) ? ToPullRequest(fetched, viewer, found.Relations) : null
+                // Merge state is looked up afresh each time, for the pull requests that could need it.
+                : cachedById[id] with { Relations = found.Relations, MergeStateStatus = UnknownMergeStateStatus };
+            if (pullRequest is not null) pullRequests.Add(pullRequest);
+        }
+        return pullRequests;
+    }
+
+    // Everything the change check asks for, compared as ToPullRequest reads it.
+    private static bool IsUnchanged(PullRequest cached, PullRequestNode changeCheck)
+    {
+        var latestCommit = changeCheck.Commits?.Nodes.OfType<CommitNode>().FirstOrDefault()?.Commit;
+        return cached.UpdatedAt == ToTime(changeCheck.UpdatedAt) &&
+            cached.State == ToState(changeCheck.State) &&
+            cached.Mergeable == (changeCheck.Mergeable ?? "UNKNOWN") &&
+            cached.ReviewDecision == changeCheck.ReviewDecision &&
+            cached.LastCommitAt == ToTime(latestCommit?.CommittedDate) &&
+            cached.Checks == latestCommit?.StatusCheckRollup?.State &&
+            cached.Stack == ToStack(changeCheck);
     }
 
     // The inbox only reads merge state to recognise an outdated approval that GitHub still lets through (status.ts,
@@ -133,13 +189,12 @@ internal sealed partial class GitHubPullRequestSearch(IProcessRunner processRunn
         if (pullRequests.Count == 0) return [];
         var viewer = await gitHubViewer.GetAsync(cancellationToken);
         var relationsById = pullRequests.ToDictionary(pullRequest => pullRequest.Id, pullRequest => pullRequest.Relations);
-        var batches = await Task.WhenAll(pullRequests.Select(pullRequest => pullRequest.Id).Chunk(LookupBatchSize)
-            .Select(ids => PullRequestsByIdAsync(ids, cancellationToken)));
-        var refreshed = batches.SelectMany(batch => batch)
+        var batches = await Task.WhenAll(pullRequests.Select(pullRequest => pullRequest.Id).Chunk(ChangeCheckBatchSize)
+            .Select(ids => PullRequestsByIdAsync(ChangeCheckByIdQuery, ids, cancellationToken)));
+        var foundById = batches.SelectMany(batch => batch)
             .Where(node => node.Id is not null && relationsById.ContainsKey(node.Id))
-            .Select(node => ToPullRequest(node, viewer, relationsById[node.Id!]))
-            .OfType<PullRequest>()
-            .ToList();
+            .ToDictionary(node => node.Id!, node => (node, relationsById[node.Id!]));
+        var refreshed = await CurrentPullRequestsAsync(foundById, pullRequests, viewer, cancellationToken);
         return await WithMergeStateStatusAsync(refreshed, cancellationToken);
     }
 
@@ -155,9 +210,9 @@ internal sealed partial class GitHubPullRequestSearch(IProcessRunner processRunn
         return await WithMergeStateStatusAsync(fetched, cancellationToken);
     }
 
-    private async Task<List<PullRequestNode>> PullRequestsByIdAsync(string[] ids, CancellationToken cancellationToken)
+    private async Task<List<PullRequestNode>> PullRequestsByIdAsync(string byIdQuery, string[] ids, CancellationToken cancellationToken)
     {
-        List<string> arguments = ["api", "graphql", "-f", $"query={ByIdQuery}"];
+        List<string> arguments = ["api", "graphql", "-f", $"query={byIdQuery}"];
         foreach (var id in ids) arguments.AddRange(["-f", $"ids[]={id}"]);
         var output = await RunGhAsync(arguments, cancellationToken);
         var nodes = JsonSerializer.Deserialize(output, InfrastructureJsonContext.Default.PullRequestNodesEnvelope)?.Data?.Nodes
@@ -281,9 +336,12 @@ internal sealed partial class GitHubPullRequestSearch(IProcessRunner processRunn
             MyReviewAt: myLatestReview?.SubmittedAt,
             LastCommitAt: ToTime(latestCommit?.CommittedDate),
             Checks: latestCommit?.StatusCheckRollup?.State,
-            Stack: node.Stack is { } stack && node.StackEntry is { } entry ? new Stack(stack.Number, stack.Size, entry.Position) : null,
+            Stack: ToStack(node),
             Relations: relations);
     }
+
+    private static Stack? ToStack(PullRequestNode node) =>
+        node.Stack is { } stack && node.StackEntry is { } entry ? new Stack(stack.Number, stack.Size, entry.Position) : null;
 
     private static PullRequestState? ToState(string? state) => state switch
     {

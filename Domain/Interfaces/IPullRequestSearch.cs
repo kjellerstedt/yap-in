@@ -6,7 +6,8 @@ namespace YapIn.Domain.Interfaces;
 /// <summary>GitHub's search, as the pull requests that involve you. Throws ExternalToolFailedException when its program fails.</summary>
 public interface IPullRequestSearch
 {
-    Task<Inbox> BuildInboxAsync(InboxQuery query, CancellationToken cancellationToken);
+    /// <summary>A pull request in <paramref name="cachedPullRequests"/> that GitHub shows unchanged is kept rather than fetched again.</summary>
+    Task<Inbox> BuildInboxAsync(InboxQuery query, IReadOnlyList<PullRequest> cachedPullRequests, CancellationToken cancellationToken);
 
     /// <summary>The same pull requests as they are now, each keeping its relations. One GitHub no longer returns is left out.</summary>
     Task<IReadOnlyList<PullRequest>> RefreshPullRequestsAsync(IReadOnlyList<PullRequest> pullRequests, CancellationToken cancellationToken);

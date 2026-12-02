@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using YapIn.Infrastructure.Processes;
 using YapIn.Tests.Shared;
@@ -15,7 +16,8 @@ internal static partial class GitHubResponses
     /// <summary>
     /// Answers the login lookup with <see cref="Viewer"/>, each search with the nodes <paramref name="nodesFor"/>
     /// returns for its query (the text after <c>q=</c>), and each merge state lookup with <c>CLEAN</c> for every id asked for.
-    /// A fetch by id gets the nodes <paramref name="pullRequestsById"/> returns for the ids, and a fetch by address the nodes
+    /// A fetch by id, whether the change check or the full fields, gets the nodes <paramref name="pullRequestsById"/> returns
+    /// for the ids, by default the latest node a search returned for each; a fetch by address gets the nodes
     /// <paramref name="pullRequestsByUrl"/> returns for the addresses (<c>"null"</c> for one GitHub cannot find). An activity feed
     /// is asked through <paramref name="activity"/> with its path and the ETag sent; by default nothing has changed.
     /// </summary>
@@ -23,7 +25,17 @@ internal static partial class GitHubResponses
         Func<string, string[]> nodesFor,
         Func<IReadOnlyList<string>, string[]>? pullRequestsById = null,
         Func<IReadOnlyList<string>, string[]>? pullRequestsByUrl = null,
-        Func<string, string?, ProcessResult>? activity = null) => request =>
+        Func<string, string?, ProcessResult>? activity = null)
+    {
+        var searchedNodeById = new Dictionary<string, string>();
+        pullRequestsById ??= ids => ids.Where(searchedNodeById.ContainsKey).Select(id => searchedNodeById[id]).ToArray();
+        return request => Answer(request, nodesFor, pullRequestsById, pullRequestsByUrl, activity, searchedNodeById);
+    }
+
+    private static ProcessResult Answer(
+        ProcessRequest request, Func<string, string[]> nodesFor, Func<IReadOnlyList<string>, string[]> pullRequestsById,
+        Func<IReadOnlyList<string>, string[]>? pullRequestsByUrl, Func<string, string?, ProcessResult>? activity,
+        Dictionary<string, string> searchedNodeById)
     {
         var arguments = request.Arguments;
         if (arguments.Contains("--include"))
@@ -34,10 +46,9 @@ internal static partial class GitHubResponses
         if (arguments.Contains("user")) return FakeProcessRunner.Succeeds($"{Viewer}\n");
         if (IdsAskedFor(request).Count > 0)
         {
-            var isMergeStateLookup = arguments.Any(argument => argument.StartsWith("query=", StringComparison.Ordinal) && argument.Contains("mergeStateStatus", StringComparison.Ordinal));
-            return FakeProcessRunner.Succeeds(isMergeStateLookup
+            return FakeProcessRunner.Succeeds(QueryAsks(request, "mergeStateStatus")
                 ? MergeStatePage(IdsAskedFor(request))
-                : """{"data":{"nodes":[NODES]}}""".Replace("NODES", string.Join(",", (pullRequestsById ?? (_ => []))(IdsAskedFor(request))), StringComparison.Ordinal));
+                : """{"data":{"nodes":[NODES]}}""".Replace("NODES", string.Join(",", pullRequestsById(IdsAskedFor(request))), StringComparison.Ordinal));
         }
         var urls = UrlsAskedFor(request);
         if (urls.Count > 0)
@@ -47,8 +58,23 @@ internal static partial class GitHubResponses
                 string.Join(",", nodes.Select((node, index) => $"\"pr{index}\":{node}")), StringComparison.Ordinal));
         }
         var searchQuery = arguments.Single(argument => argument.StartsWith("q=", StringComparison.Ordinal))[2..];
-        return FakeProcessRunner.Succeeds(SearchPage(nodesFor(searchQuery)));
-    };
+        var searchHits = nodesFor(searchQuery);
+        foreach (var node in searchHits)
+        {
+            if (JsonDocument.Parse(node).RootElement.TryGetProperty("id", out var id)) searchedNodeById[id.GetString()!] = node;
+        }
+        return FakeProcessRunner.Succeeds(SearchPage(searchHits));
+    }
+
+    private static bool QueryAsks(ProcessRequest request, string field) =>
+        request.Arguments.Any(argument => argument.StartsWith("query=", StringComparison.Ordinal) && argument.Contains(field, StringComparison.Ordinal));
+
+    /// <summary>The ids of a fetch of every field by id: not the change check, and not a merge state lookup.</summary>
+    public static List<string> IdsFetchedInFull(ProcessRequest request) =>
+        QueryAsks(request, "latestReviews") ? IdsAskedFor(request) : [];
+
+    public static List<string> IdsOfMergeStateLookup(ProcessRequest request) =>
+        QueryAsks(request, "mergeStateStatus") ? IdsAskedFor(request) : [];
 
     /// <summary>What gh prints with --include for a feed that has a new answer.</summary>
     public static ProcessResult FeedChanged(string entityTag, string body = "[]", int pollInterval = 60) =>
@@ -75,7 +101,7 @@ internal static partial class GitHubResponses
     [GeneratedRegex(@"\Aurl[0-9]+=")]
     private static partial Regex UrlArgument();
 
-    /// <summary>The ids of a merge state lookup, which gh is given one <c>ids[]=</c> argument per pull request.</summary>
+    /// <summary>The ids of a lookup by id, which gh is given one <c>ids[]=</c> argument per pull request.</summary>
     public static List<string> IdsAskedFor(ProcessRequest request) =>
         request.Arguments.Where(argument => argument.StartsWith(IdsArgumentPrefix, StringComparison.Ordinal))
             .Select(argument => argument[IdsArgumentPrefix.Length..])
@@ -94,9 +120,10 @@ internal static partial class GitHubResponses
 
     public static string PullRequest(
         string id, int number, string author = "anna", string reviews = "[]", string reviewDecision = "REVIEW_REQUIRED",
-        string mergeable = "MERGEABLE", bool isDraft = false, string state = "OPEN") => """
-        {"id":"__ID__","number":__NUMBER__,"title":"Title __NUMBER__","url":"https://github.com/acme/search/pull/__NUMBER__",
-         "isDraft":__DRAFT__,"state":"__STATE__","createdAt":"2026-11-19T08:00:00Z","updatedAt":"2026-11-20T09:00:00Z",
+        string mergeable = "MERGEABLE", bool isDraft = false, string state = "OPEN", string updatedAt = "2026-11-20T09:00:00Z",
+        string title = "") => """
+        {"id":"__ID__","number":__NUMBER__,"title":"__TITLE__","url":"https://github.com/acme/search/pull/__NUMBER__",
+         "isDraft":__DRAFT__,"state":"__STATE__","createdAt":"2026-11-19T08:00:00Z","updatedAt":"__UPDATED__",
          "mergedAt":null,"closedAt":null,"additions":10,"deletions":2,"changedFiles":1,"mergeable":"__MERGEABLE__",
          "reviewDecision":"__DECISION__","headRefName":"feat/x","baseRefName":"main",
          "author":{"login":"__AUTHOR__","avatarUrl":"https://avatars.example/u"},
@@ -110,6 +137,8 @@ internal static partial class GitHubResponses
          "commits":{"nodes":[{"commit":{"committedDate":"2026-11-20T09:12:39Z","statusCheckRollup":{"state":"SUCCESS"}}}]},
          "stack":null,"stackEntry":null}
         """
+        .Replace("__TITLE__", title.Length > 0 ? title : $"Title {number}", StringComparison.Ordinal)
+        .Replace("__UPDATED__", updatedAt, StringComparison.Ordinal)
         .Replace("__ID__", id, StringComparison.Ordinal)
         .Replace("__NUMBER__", number.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
         .Replace("__AUTHOR__", author, StringComparison.Ordinal)

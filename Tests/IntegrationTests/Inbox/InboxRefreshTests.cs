@@ -10,36 +10,42 @@ public sealed class InboxRefreshTests
     private static readonly TimeSpan OnePoll = TimeSpan.FromMinutes(1);
 
     [Fact]
-    public async Task Fetches_the_open_pull_requests_again_when_your_activity_changed_and_does_not_search()
+    public async Task Checks_the_open_pull_requests_when_your_activity_changed_fetches_only_changed_ones_in_full_and_does_not_search()
     {
         // Arrange
         await using var fixture = new Fixture();
         var eventsEntityTag = "events-1";
+        var reviewDecisionOfA = "REVIEW_REQUIRED";
         fixture.Programs.Respond = GitHubResponses.Answering(
-            AuthoredBy(GitHubResponses.PullRequest("A", 1, author: GitHubResponses.Viewer)),
-            pullRequestsById: _ => [GitHubResponses.PullRequest("A", 1, author: GitHubResponses.Viewer, reviewDecision: "APPROVED")],
+            AuthoredBy(GitHubResponses.PullRequest("A", 1, author: GitHubResponses.Viewer), GitHubResponses.PullRequest("B", 2, author: GitHubResponses.Viewer)),
+            pullRequestsById: ids => ids.Select(id => id == "A"
+                ? GitHubResponses.PullRequest("A", 1, author: GitHubResponses.Viewer, reviewDecision: reviewDecisionOfA)
+                : GitHubResponses.PullRequest("B", 2, author: GitHubResponses.Viewer)).ToArray(),
             activity: (path, ifNoneMatch) => path.Contains("/events", StringComparison.Ordinal)
                 ? GitHubResponses.Feed(eventsEntityTag, ifNoneMatch)
                 : GitHubResponses.Feed("notifications-1", ifNoneMatch));
         await fixture.Driver.ListInboxAsync(state: "open");
         var searchesBefore = SearchQueries(fixture).Count;
+        var fetchesBefore = FetchedByIds(fixture).Count;
         var refreshService = fixture.CreateRefreshService();
 
         // Act
         fixture.Clock.Advance(OnePoll);
         await refreshService.RunPassAsync(TestContext.Current.CancellationToken);
-        var idLookupsAfterBaseline = FetchedByIds(fixture).Count;
+        var fetchesAfterBaseline = FetchedByIds(fixture).Count;
+        reviewDecisionOfA = "APPROVED";
         eventsEntityTag = "events-2";
         fixture.Clock.Advance(OnePoll);
         await refreshService.RunPassAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, idLookupsAfterBaseline);
-        Assert.Equal(["A"], FetchedByIds(fixture));
+        Assert.Equal(fetchesBefore, fetchesAfterBaseline);
+        Assert.Equal(["A"], FetchedByIds(fixture).Skip(fetchesBefore)); // B is unchanged, so the change check was enough
         Assert.Equal(searchesBefore, SearchQueries(fixture).Count);
-        var pullRequest = Assert.Single(AssertOk<InboxResponse>(await fixture.Driver.ListInboxAsync(state: "open")).Prs);
-        Assert.Equal("APPROVED", pullRequest.ReviewDecision);
-        Assert.Equal(["authored"], pullRequest.Relations);
+        var pullRequests = AssertOk<InboxResponse>(await fixture.Driver.ListInboxAsync(state: "open")).Prs.ToDictionary(pullRequest => pullRequest.Id);
+        Assert.Equal("APPROVED", pullRequests["A"].ReviewDecision);
+        Assert.Equal(["authored"], pullRequests["A"].Relations);
+        Assert.Equal(["authored"], pullRequests["B"].Relations);
     }
 
     [Fact]
@@ -62,7 +68,6 @@ public sealed class InboxRefreshTests
 
         // Assert
         Assert.Equal(2, fixture.Programs.Requests.Count - requestsAfterBaseline); // the two feeds, both answered 304
-        Assert.Empty(FetchedByIds(fixture));
     }
 
     [Fact]
@@ -210,11 +215,6 @@ public sealed class InboxRefreshTests
         fixture.Programs.RequestsTo("gh").SelectMany(request => request.Arguments)
             .Where(argument => argument.StartsWith("q=", StringComparison.Ordinal)).ToList();
 
-    /// <summary>The ids asked for by a fetch of pull requests; a merge state lookup is not one.</summary>
     private static List<string> FetchedByIds(Fixture fixture) =>
-        fixture.Programs.RequestsTo("gh")
-            .Where(request => request.Arguments.Any(argument => argument.StartsWith("query=", StringComparison.Ordinal) &&
-                argument.Contains("mergeStateStatus", StringComparison.Ordinal) == false))
-            .SelectMany(GitHubResponses.IdsAskedFor)
-            .ToList();
+        fixture.Programs.RequestsTo("gh").SelectMany(GitHubResponses.IdsFetchedInFull).ToList();
 }

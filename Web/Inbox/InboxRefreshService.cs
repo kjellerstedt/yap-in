@@ -4,9 +4,9 @@ using YapIn.Domain.Interfaces;
 namespace YapIn.Web.Inbox;
 
 /// <summary>
-/// Keeps every cached inbox current. Each minute it asks GitHub's activity feeds whether anything happened and, if so, fetches
-/// the open pull requests again; every five minutes it rebuilds each inbox with the full search, which is the only way
-/// to find a pull request that newly involves you. It is one loop, so passes never overlap.
+/// Keeps every cached inbox current. Each minute it asks GitHub's activity feeds whether anything happened and, if so, checks
+/// the open pull requests for changes and fetches the changed ones again; every five minutes it rebuilds each inbox with the
+/// full search, which is the only way to find a pull request that newly involves you. It is one loop, so passes never overlap.
 /// </summary>
 public sealed partial class InboxRefreshService(
     IInboxService inboxService, IGitHubActivity gitHubActivity, TimeProvider timeProvider, ILogger<InboxRefreshService> logger) : BackgroundService

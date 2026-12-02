@@ -26,8 +26,10 @@ services, so Domain and Infrastructure hold no DI code.
 
 GitHub is searched through `gh api graphql`, so the server holds no token. Each view is kept warm: every minute the server asks
 GitHub's activity feeds whether anything happened (your own actions and your notifications, both answered with an empty 304
-when nothing did) and, if so, fetches the open pull requests again by id; a full search runs every five minutes. The page re-reads
-the server's cache every 15 seconds. With diffo chosen, a review starts diffo, then an agent session in the session host you chose in setup.
+when nothing did) and, if so, checks the open pull requests for changes by id; a full search runs every five minutes. Searches
+and checks ask only for the few fields that show a change, and every field is fetched only for a pull request that is new or
+changed, because GitHub charges GraphQL by how many nested items a query could return and the limit is shared by every tool
+on your account. The page re-reads the server's cache every 15 seconds. With diffo chosen, a review starts diffo, then an agent session in the session host you chose in setup.
 
 ### External tools
 

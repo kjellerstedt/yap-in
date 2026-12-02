@@ -16,7 +16,7 @@ public sealed class GitHubContractTests
         var search = new GitHubPullRequestSearch(RealTools.Runner, TimeProvider.System, new GitHubViewer(RealTools.Runner));
 
         // Act
-        var inbox = await search.BuildInboxAsync(new InboxQuery(InboxState.Open, LookbackDays.Default), TestContext.Current.CancellationToken);
+        var inbox = await search.BuildInboxAsync(new InboxQuery(InboxState.Open, LookbackDays.Default), [], TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotEmpty(inbox.Viewer.Value);
@@ -30,7 +30,7 @@ public sealed class GitHubContractTests
         RealTools.SkipUnlessOnPath("gh");
         await RealTools.RunOrSkipAsync("gh is not signed in", "gh", "auth", "status");
         var search = new GitHubPullRequestSearch(RealTools.Runner, TimeProvider.System, new GitHubViewer(RealTools.Runner));
-        var inbox = await search.BuildInboxAsync(new InboxQuery(InboxState.Open, LookbackDays.Default), TestContext.Current.CancellationToken);
+        var inbox = await search.BuildInboxAsync(new InboxQuery(InboxState.Open, LookbackDays.Default), [], TestContext.Current.CancellationToken);
         var pullRequests = inbox.PullRequests.Take(3).ToList();
         if (pullRequests.Count == 0) Assert.Skip("There is no pull request in your inbox to look up");
 

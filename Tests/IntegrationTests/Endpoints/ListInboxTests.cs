@@ -120,6 +120,44 @@ public sealed class ListInboxTests
     }
 
     [Fact]
+    public async Task Rebuilding_fetches_in_full_only_pull_requests_that_are_new_or_changed_and_takes_relations_from_the_new_searches()
+    {
+        // Arrange
+        await using var fixture = new Fixture();
+        var isRebuild = false;
+        fixture.Programs.Respond = GitHubResponses.Answering(searchQuery => searchQuery switch
+        {
+            _ when searchQuery.Contains("is:open", StringComparison.Ordinal) == false => [],
+            _ when searchQuery.EndsWith(" author:@me", StringComparison.Ordinal) && isRebuild =>
+            [
+                GitHubResponses.PullRequest("UNCHANGED", 1),
+                GitHubResponses.PullRequest("UPDATED", 2, updatedAt: "2026-11-20T11:00:00Z", title: "New title"),
+                // A conflict leaves updatedAt alone, so the change check asks for mergeable too.
+                GitHubResponses.PullRequest("NOW_CONFLICTING", 3, mergeable: "CONFLICTING"),
+                GitHubResponses.PullRequest("NEW", 4),
+            ],
+            _ when searchQuery.EndsWith(" author:@me", StringComparison.Ordinal) =>
+                [GitHubResponses.PullRequest("UNCHANGED", 1), GitHubResponses.PullRequest("UPDATED", 2), GitHubResponses.PullRequest("NOW_CONFLICTING", 3)],
+            _ when searchQuery.EndsWith(" assignee:@me", StringComparison.Ordinal) && isRebuild => [GitHubResponses.PullRequest("UNCHANGED", 1)],
+            _ => [],
+        });
+        await fixture.Driver.ListInboxAsync(state: "open");
+        var fetchesBefore = FetchedInFullIds(fixture).Count;
+
+        // Act
+        isRebuild = true;
+        var result = await fixture.Driver.ListInboxAsync(state: "open", rebuild: true);
+
+        // Assert
+        Assert.Equal(["NEW", "NOW_CONFLICTING", "UPDATED"], FetchedInFullIds(fixture).Skip(fetchesBefore).Order());
+        var prs = AssertOk<InboxResponse>(result).Prs.ToDictionary(pr => pr.Id);
+        Assert.Equal(["NEW", "NOW_CONFLICTING", "UNCHANGED", "UPDATED"], prs.Keys.Order());
+        Assert.Equal(["authored", "assigned"], prs["UNCHANGED"].Relations);
+        Assert.Equal("New title", prs["UPDATED"].Title);
+        Assert.Equal("CONFLICTING", prs["NOW_CONFLICTING"].Mergeable);
+    }
+
+    [Fact]
     public async Task Tells_the_page_a_fixed_message_when_gh_fails_and_keeps_gh_output_out_of_it()
     {
         // Arrange
@@ -179,7 +217,7 @@ public sealed class ListInboxTests
         await fixture.Driver.ListInboxAsync(state: "open");
 
         // Assert
-        var lookups = fixture.Programs.RequestsTo("gh").Select(GitHubResponses.IdsAskedFor).Where(ids => ids.Count > 0).ToList();
+        var lookups = fixture.Programs.RequestsTo("gh").Select(GitHubResponses.IdsOfMergeStateLookup).Where(ids => ids.Count > 0).ToList();
         Assert.Equal([5, 10, 10], lookups.Select(ids => ids.Count).Order());
         Assert.Equal(25, lookups.SelectMany(ids => ids).Distinct().Count());
     }
@@ -201,8 +239,11 @@ public sealed class ListInboxTests
             argument => argument.Contains("mergeStateStatus", StringComparison.Ordinal) && argument.Contains("search(", StringComparison.Ordinal));
     }
 
+    private static List<string> FetchedInFullIds(Fixture fixture) =>
+        fixture.Programs.RequestsTo("gh").SelectMany(GitHubResponses.IdsFetchedInFull).ToList();
+
     private static List<string> MergeStateLookupIds(Fixture fixture) =>
-        fixture.Programs.RequestsTo("gh").SelectMany(GitHubResponses.IdsAskedFor).ToList();
+        fixture.Programs.RequestsTo("gh").SelectMany(GitHubResponses.IdsOfMergeStateLookup).ToList();
 
     private static List<string> SearchQueries(Fixture fixture) =>
         fixture.Programs.RequestsTo("gh")
