@@ -29,14 +29,17 @@ internal static class ServiceRegistration
         return services;
     }
 
-    /// <summary>The review tool setup chose and, when it starts agent sessions, the session host and the review service.</summary>
-    public static IServiceCollection AddChosenTools(this IServiceCollection services, ToolChoices choices)
+    /// <summary>
+    /// The review tool setup chose and, when it starts agent sessions, the session host and the review service.
+    /// Reads <c>Reviews:DiffoMinimumReleaseAgeDays</c> (default 3).
+    /// </summary>
+    public static IServiceCollection AddChosenTools(this IServiceCollection services, ToolChoices choices, IConfiguration configuration)
     {
         services.AddSingleton(choices);
-        ToolOptions.Find(ToolOptions.ReviewTools, choices.ReviewTool, "review tool").Register(services);
+        ToolOptions.Find(ToolOptions.ReviewTools, choices.ReviewTool, "review tool").Register(services, configuration);
         if (choices.StartsAgentSessions == false) return services;
 
-        ToolOptions.Find(ToolOptions.SessionHosts, choices.SessionHost!, "session host").Register(services);
+        ToolOptions.Find(ToolOptions.SessionHosts, choices.SessionHost!, "session host").Register(services, configuration);
         services.AddSingleton<IReviewService, ReviewService>();
         return services;
     }

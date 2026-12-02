@@ -12,9 +12,23 @@ public sealed class DiffoContractTests
         // Arrange
         RealTools.SkipUnlessOnPath("npx");
         var pullRequest = PullRequestUrl.TryParse("https://github.com/acme/search/pull/412", out var parsed) ? parsed : throw new InvalidOperationException();
-        string[] helpArguments = ["-y", DiffoCodeReviewTool.PinnedPackage, "pr", "--help"];
+        var helpArguments = DiffoCodeReviewTool.NpxArguments(DiffoCodeReviewTool.DefaultMinimumReleaseAgeDays, ["pr", "--help"]);
 
         // Act and assert
         await RealTools.AssertHelpKnowsFlagsAsync("npx", helpArguments, DiffoCodeReviewTool.StartArguments(pullRequest));
+    }
+
+    // An npm without the setting warns and runs the newest release anyway, so the delay would silently do nothing.
+    [Fact]
+    public async Task Npm_knows_the_minimum_release_age_setting()
+    {
+        // Arrange
+        RealTools.SkipUnlessOnPath("npm");
+
+        // Act
+        var config = await RealTools.RunAsync("npm", ["config", "ls", "-l"]);
+
+        // Assert
+        Assert.Contains("min-release-age", config.StandardOutput, StringComparison.Ordinal);
     }
 }

@@ -25,7 +25,7 @@ public sealed class SetupTests : IDisposable
         Assert.Equal(new ToolChoices("terminal", "diffo"), choices);
         Assert.Equal(choices, settingsFile.Read());
         Assert.Contains("macOS Terminal", terminalOutput.ToString(), StringComparison.Ordinal);
-        Assert.Contains("npx -y @diffohq/diffo@0.35.0 setup", terminalOutput.ToString(), StringComparison.Ordinal);
+        Assert.Contains("npx -y --min-release-age=3 @diffohq/diffo@latest setup", terminalOutput.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -186,8 +186,9 @@ public sealed class SetupTests : IDisposable
     {
         // Arrange
         var services = new ServiceCollection();
-        services.AddYapInServices(new ConfigurationBuilder().Build());
-        services.AddChosenTools(new ToolChoices(sessionHost, "diffo"));
+        var configuration = new ConfigurationBuilder().Build();
+        services.AddYapInServices(configuration);
+        services.AddChosenTools(new ToolChoices(sessionHost, "diffo"), configuration);
         using var provider = services.BuildServiceProvider();
 
         // Act
@@ -203,8 +204,9 @@ public sealed class SetupTests : IDisposable
     {
         // Arrange
         var services = new ServiceCollection();
-        services.AddYapInServices(new ConfigurationBuilder().Build());
-        services.AddChosenTools(new ToolChoices(null, "github"));
+        var configuration = new ConfigurationBuilder().Build();
+        services.AddYapInServices(configuration);
+        services.AddChosenTools(new ToolChoices(null, "github"), configuration);
 
         // Act
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });

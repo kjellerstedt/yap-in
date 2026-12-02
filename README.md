@@ -36,7 +36,7 @@ Each lives in its own folder under `Infrastructure/Adapters`. To add one, add th
 
 | Adapter | Role | Notes |
 | --- | --- | --- |
-| `Diffo` | `ICodeReviewTool` "diffo" | Runs a pinned diffo version through npx; the agent attaches with diffo's `/diffo` skill |
+| `Diffo` | `ICodeReviewTool` "diffo" | Runs the newest diffo at least three days old through npx; the agent attaches with diffo's `/diffo` skill |
 | `Orca` | `IAgentSessionHost` "orca" | One Orca worktree per pull request (setup skipped), status PR Review |
 | `ITerm` | `IAgentSessionHost` "iterm" | A new iTerm window in the local clone, or the review tool's own checkout |
 | `MacTerminal` | `IAgentSessionHost` "terminal" | A new macOS Terminal window, the same way |
@@ -62,7 +62,7 @@ The first start asks, in the terminal you ran it from, what the Review button do
 - **Open on GitHub**: the button links to the pull request's changes. Nothing else to install.
 - **diffo**: the button starts a diffo review and an agent session attached to it. Setup then asks where sessions run
   (Orca, iTerm or Terminal) and prints how to install diffo's `/diffo` skill for your agents:
-  `npx -y @diffohq/diffo@0.35.0 setup`.
+  `npx -y --min-release-age=3 @diffohq/diffo@latest setup`.
 
 Run `dotnet run --project Web -- --setup` to choose again. With no terminal (a service) and nothing saved, the server
 stops and says so rather than guess.
@@ -75,6 +75,8 @@ Settings, in `Web/appsettings.json` or as environment variables (`Reviews__Sessi
   without it, or Orca not running) fails the review; there is no fall-through.
 - `Reviews:Agent`: the agent each host starts; default `claude`.
 - `Reviews:ReposDirectory`: where a terminal host finds the clone; default `~/repos`.
+- `Reviews:DiffoMinimumReleaseAgeDays`: how many days a diffo release must have been public before a review runs it;
+  default `3`.
 
 ## Test
 
@@ -102,8 +104,11 @@ The server listens on 127.0.0.1 only, and also checks every request: the Host mu
 reaches a command (a pull request address) is parsed into a checked type first, and every command runs with its
 arguments passed separately, never through a shell.
 
-diffo is pinned to one version (`DiffoCodeReviewTool.PinnedPackage`), so npx never runs a newly published release you
-have not looked at. To upgrade, change the version there and run the contract tests.
+diffo runs as the newest release that has been public for at least `Reviews:DiffoMinimumReleaseAgeDays` (default 3),
+through npm's `min-release-age`, which also covers diffo's own dependencies. A malicious release is usually caught and
+pulled within a day or two, so npx never runs one the day it is published. It does run releases nobody here has read,
+and a change in what diffo prints can break reviews without a change on our side; the contract tests check diffo's
+flags and that your npm knows the setting (an npm without it ignores it with a warning).
 
 **Prompt injection.** With diffo chosen, a review starts a coding agent on someone else's pull request: its title,
 description, comments and code are untrusted input, and can contain text written to steer the agent ("ignore your

@@ -7,18 +7,23 @@ using YapIn.Infrastructure.Processes;
 namespace YapIn.Infrastructure.Adapters.Diffo;
 
 /// <param name="WorktreesDirectory">Where diffo makes its pull request checkouts (~/.diffo/worktrees).</param>
-public sealed record DiffoOptions(string WorktreesDirectory);
+/// <param name="MinimumReleaseAgeDays">How long a diffo release must have been public before npx runs it.</param>
+public sealed record DiffoOptions(string WorktreesDirectory, int MinimumReleaseAgeDays);
 
 /// <summary>diffo's CLI, run through npx so no install is needed. The agent attaches through diffo's /diffo skill.</summary>
 internal sealed partial class DiffoCodeReviewTool(IProcessRunner processRunner, DiffoOptions options) : ICodeReviewTool
 {
-    // Pinned so npx never runs a newly published version unseen: it runs in your clone with your credentials.
-    // To upgrade, change it here and run the contract tests.
-    internal const string PinnedPackage = "@diffohq/diffo@0.35.0";
+    // The newest release that has been public for MinimumReleaseAgeDays: diffo runs in your clone with your
+    // credentials, and a malicious release is usually caught and pulled within a day or two.
+    internal const string Package = "@diffohq/diffo@latest";
+    internal const int DefaultMinimumReleaseAgeDays = 3;
 
     private static readonly TimeSpan DiffoTimeout = TimeSpan.FromMinutes(3);
 
-    internal static string[] StartArguments(PullRequestUrl pullRequestUrl) => ["-y", PinnedPackage, "pr", pullRequestUrl.Value, "--no-open"];
+    internal static string[] NpxArguments(int minimumReleaseAgeDays, IEnumerable<string> diffoArguments) =>
+        ["-y", $"--min-release-age={minimumReleaseAgeDays}", Package, .. diffoArguments];
+
+    internal static string[] StartArguments(PullRequestUrl pullRequestUrl) => ["pr", pullRequestUrl.Value, "--no-open"];
 
     public string AgentPrompt(PullRequestUrl pullRequestUrl) => $"/diffo {pullRequestUrl}";
 
@@ -26,7 +31,7 @@ internal sealed partial class DiffoCodeReviewTool(IProcessRunner processRunner, 
     public async Task<CodeReviewStarted> StartAsync(PullRequestUrl pullRequestUrl, string workingDirectory, CancellationToken cancellationToken)
     {
         var result = await processRunner.RunAsync(
-            new ProcessRequest("npx", StartArguments(pullRequestUrl), DiffoTimeout, workingDirectory),
+            new ProcessRequest("npx", NpxArguments(options.MinimumReleaseAgeDays, StartArguments(pullRequestUrl)), DiffoTimeout, workingDirectory),
             cancellationToken);
         var output = $"{result.StandardOutput}\n{result.StandardError}".Trim();
         ReviewServerUrl.TryFindIn(output, out var reviewPageUrl);

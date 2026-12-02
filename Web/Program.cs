@@ -25,7 +25,7 @@ catch (InvalidOperationException exception)
 
 builder.Services
     .AddYapInServices(builder.Configuration)
-    .AddChosenTools(toolChoices)
+    .AddChosenTools(toolChoices, builder.Configuration)
     .AddTransient<ListInboxEndpoint>()
     .AddHostedService<InboxRefreshService>();
 if (toolChoices.StartsAgentSessions) builder.Services.AddTransient<StartReviewEndpoint>();

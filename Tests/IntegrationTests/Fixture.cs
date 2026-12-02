@@ -26,20 +26,23 @@ internal sealed class Fixture : IAsyncDisposable
     private readonly ServiceProvider services;
 
     /// <param name="sessionHost">The session host setup chose; iTerm unless a test needs another.</param>
-    public Fixture(string sessionHost = "iterm")
+    /// <param name="settings">Settings on top of the fixture's own, as appsettings or environment variables give them.</param>
+    public Fixture(string sessionHost = "iterm", IReadOnlyDictionary<string, string?>? settings = null)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection([new KeyValuePair<string, string?>("Reviews:ReposDirectory", ReposDirectory)])
+            .AddInMemoryCollection(settings ?? new Dictionary<string, string?>())
             .Build();
 
         var serviceCollection = new ServiceCollection();
         serviceCollection.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
         serviceCollection.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         serviceCollection.AddYapInServices(configuration);
-        serviceCollection.AddChosenTools(new ToolChoices(sessionHost, "diffo"));
+        serviceCollection.AddChosenTools(new ToolChoices(sessionHost, "diffo"), configuration);
         serviceCollection.Replace(ServiceDescriptor.Singleton<IProcessRunner>(Programs));
         serviceCollection.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
-        serviceCollection.Replace(ServiceDescriptor.Singleton(new DiffoOptions(DiffoWorktreesDirectory)));
+        var configuredDiffoOptions = (DiffoOptions)serviceCollection.Single(descriptor => descriptor.ServiceType == typeof(DiffoOptions)).ImplementationInstance!;
+        serviceCollection.Replace(ServiceDescriptor.Singleton(configuredDiffoOptions with { WorktreesDirectory = DiffoWorktreesDirectory }));
         serviceCollection.AddTransient<ListInboxEndpoint>();
         serviceCollection.AddTransient<StartReviewEndpoint>();
 

@@ -62,11 +62,27 @@ public sealed class StartReviewTests
 
         var diffo = Assert.Single(fixture.Programs.RequestsTo("npx"));
         Assert.Equal(clonePath, diffo.WorkingDirectory);
-        Assert.Equal(["-y", "@diffohq/diffo@0.35.0", "pr", PullRequest, "--no-open"], diffo.Arguments);
+        Assert.Equal(["-y", "--min-release-age=3", "@diffohq/diffo@latest", "pr", PullRequest, "--no-open"], diffo.Arguments);
 
         var osascript = Assert.Single(fixture.Programs.RequestsTo("osascript"));
         Assert.Equal([diffoCheckout, "claude", ClaudePrompt], osascript.Arguments.TakeLast(3));
         Assert.DoesNotContain(osascript.Arguments.SkipLast(3), argument => argument.Contains(PullRequest, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Runs_the_newest_diffo_released_at_least_the_configured_number_of_days_ago()
+    {
+        // Arrange
+        await using var fixture = new Fixture(settings: new Dictionary<string, string?> { ["Reviews:DiffoMinimumReleaseAgeDays"] = "2" });
+        fixture.AddClone("search");
+        fixture.Programs.Respond = DiffoPrints("→ http://localhost:4949");
+
+        // Act
+        await fixture.Driver.StartReviewAsync(PullRequest);
+
+        // Assert
+        var diffo = Assert.Single(fixture.Programs.RequestsTo("npx"));
+        Assert.Equal(["-y", "--min-release-age=2", "@diffohq/diffo@latest"], diffo.Arguments.Take(3));
     }
 
     [Theory]
