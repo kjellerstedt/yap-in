@@ -148,17 +148,24 @@ internal sealed partial class GitHubPullRequestSearch(IProcessRunner processRunn
             cached.Stack == ToStack(changeCheck);
     }
 
-    // The inbox only reads merge state to recognise an outdated approval that GitHub still lets through (status.ts,
-    // isMergeableWithOutdatedApproval). Looser than that rule on purpose: it skips the comparison of approval and commit
-    // times, so the staleness rule lives in one place and a few extra lookups are the cost.
-    private static bool CouldBeMergeableWithOutdatedApproval(PullRequest pullRequest) =>
-        pullRequest is { State: PullRequestState.Open, IsDraft: false, ReviewDecision: "REVIEW_REQUIRED" } &&
+    // The inbox only reads merge state where the review decision does not settle whether an approval counts (status.ts):
+    // an outdated approval that GitHub still lets through (isMergeableWithOutdatedApproval), and a repository whose review
+    // rule is a ruleset, for which GitHub reports no review decision at all (isMergeableWithApprovalAndNoReviewDecision).
+    // Looser than those rules on purpose: it skips the comparison of approval and commit times, so the staleness rule
+    // lives in one place and a few extra lookups are the cost.
+    private static bool CouldBeApprovedByMergeState(PullRequest pullRequest) =>
+        pullRequest is { State: PullRequestState.Open, IsDraft: false } &&
         pullRequest.Mergeable != "CONFLICTING" &&
-        pullRequest.Reviews.Any(review => review.State == "APPROVED");
+        pullRequest.Reviews.Any(review => review.State == "APPROVED") &&
+        (pullRequest.ReviewDecision == "REVIEW_REQUIRED" || HasNoReviewDecisionAndNoUnfinishedChecks(pullRequest));
+
+    // Failing or running checks block merging by themselves, so the merge state would say nothing about the reviews.
+    private static bool HasNoReviewDecisionAndNoUnfinishedChecks(PullRequest pullRequest) =>
+        pullRequest is { ReviewDecision: null, Checks: null or "SUCCESS" };
 
     private async Task<List<PullRequest>> WithMergeStateStatusAsync(List<PullRequest> pullRequests, CancellationToken cancellationToken)
     {
-        var lookupIds = pullRequests.Where(CouldBeMergeableWithOutdatedApproval).Select(pullRequest => pullRequest.Id).ToList();
+        var lookupIds = pullRequests.Where(CouldBeApprovedByMergeState).Select(pullRequest => pullRequest.Id).ToList();
         if (lookupIds.Count == 0) return pullRequests;
 
         var batches = await Task.WhenAll(lookupIds.Chunk(LookupBatchSize).Select(ids => MergeStateStatusesAsync(ids, cancellationToken)));

@@ -119,13 +119,13 @@ internal static partial class GitHubResponses
     public const string NotAPullRequest = "{}";
 
     public static string PullRequest(
-        string id, int number, string author = "anna", string reviews = "[]", string reviewDecision = "REVIEW_REQUIRED",
+        string id, int number, string author = "anna", string reviews = "[]", string? reviewDecision = "REVIEW_REQUIRED",
         string mergeable = "MERGEABLE", bool isDraft = false, string state = "OPEN", string updatedAt = "2026-11-20T09:00:00Z",
-        string title = "") => """
+        string title = "", string checks = "SUCCESS") => """
         {"id":"__ID__","number":__NUMBER__,"title":"__TITLE__","url":"https://github.com/acme/search/pull/__NUMBER__",
          "isDraft":__DRAFT__,"state":"__STATE__","createdAt":"2026-11-19T08:00:00Z","updatedAt":"__UPDATED__",
          "mergedAt":null,"closedAt":null,"additions":10,"deletions":2,"changedFiles":1,"mergeable":"__MERGEABLE__",
-         "reviewDecision":"__DECISION__","headRefName":"feat/x","baseRefName":"main",
+         "reviewDecision":__DECISION__,"headRefName":"feat/x","baseRefName":"main",
          "author":{"login":"__AUTHOR__","avatarUrl":"https://avatars.example/u"},
          "repository":{"nameWithOwner":"acme/search","name":"search","owner":{"login":"acme"},"isPrivate":true},
          "comments":{"totalCount":3,"nodes":[{"author":{"__typename":"Bot","login":"ci"}},{"author":{"__typename":"User","login":"a"}}]},
@@ -134,7 +134,7 @@ internal static partial class GitHubResponses
          "labels":{"nodes":[{"name":"bug","color":"ff0000"}]},"assignees":{"nodes":[]},
          "reviewRequests":{"nodes":[{"requestedReviewer":{"__typename":"Team","slug":"cx"}}]},
          "latestReviews":{"nodes":__REVIEWS__},
-         "commits":{"nodes":[{"commit":{"committedDate":"2026-11-20T09:12:39Z","statusCheckRollup":{"state":"SUCCESS"}}}]},
+         "commits":{"nodes":[{"commit":{"committedDate":"2026-11-20T09:12:39Z","statusCheckRollup":{"state":"__CHECKS__"}}}]},
          "stack":null,"stackEntry":null}
         """
         .Replace("__TITLE__", title.Length > 0 ? title : $"Title {number}", StringComparison.Ordinal)
@@ -143,7 +143,8 @@ internal static partial class GitHubResponses
         .Replace("__NUMBER__", number.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
         .Replace("__AUTHOR__", author, StringComparison.Ordinal)
         .Replace("__REVIEWS__", reviews, StringComparison.Ordinal)
-        .Replace("__DECISION__", reviewDecision, StringComparison.Ordinal)
+        .Replace("__DECISION__", reviewDecision is null ? "null" : $"\"{reviewDecision}\"", StringComparison.Ordinal)
+        .Replace("__CHECKS__", checks, StringComparison.Ordinal)
         .Replace("__MERGEABLE__", mergeable, StringComparison.Ordinal)
         .Replace("__DRAFT__", isDraft ? "true" : "false", StringComparison.Ordinal)
         .Replace("__STATE__", state, StringComparison.Ordinal);

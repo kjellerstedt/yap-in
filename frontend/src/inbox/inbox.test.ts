@@ -68,6 +68,25 @@ describe("stale approvals", () => {
   });
 });
 
+describe("approved without a review decision", () => {
+  // TV4/nordic-web#12120: the review rule is a ruleset, so GitHub reports no review decision despite two approvals.
+  const approvedWithoutReviewDecision = {
+    reviewDecision: null, reviews: [{ login: "pelto", state: "APPROVED", submittedAt: "2026-12-07T11:04:43Z" }],
+  };
+
+  it("counts as Approved when GitHub says it can be merged", () => {
+    expect(status(pullRequest({ ...approvedWithoutReviewDecision, mergeStateStatus: "CLEAN" }))).toBe("Approved");
+  });
+
+  it("keeps waiting when the PR is blocked, not looked up, has no approval, or has a request for changes", () => {
+    expect(status(pullRequest({ ...approvedWithoutReviewDecision, mergeStateStatus: "BLOCKED" }))).toBe("Waiting for review");
+    expect(status(pullRequest({ ...approvedWithoutReviewDecision, mergeStateStatus: "UNKNOWN" }))).toBe("Waiting for review");
+    expect(status(pullRequest({ reviewDecision: null, mergeStateStatus: "CLEAN" }))).toBe("Waiting for review");
+    const reviews = [...approvedWithoutReviewDecision.reviews, { login: "anna", state: "CHANGES_REQUESTED", submittedAt: "2026-12-07T12:00:00Z" }];
+    expect(status(pullRequest({ reviewDecision: null, reviews, mergeStateStatus: "CLEAN" }))).toBe("Waiting for review");
+  });
+});
+
 describe("stale approvers", () => {
   // TV4/tag-manager#100: approved at 09:06, two more commits pushed afterwards, GitHub reports REVIEW_REQUIRED.
   const approvedThenPushed = {

@@ -174,7 +174,7 @@ public sealed class ListInboxTests
     }
 
     [Fact]
-    public async Task Looks_up_merge_state_only_for_open_pull_requests_that_could_be_mergeable_with_an_outdated_approval()
+    public async Task Looks_up_merge_state_only_for_open_pull_requests_that_merge_state_could_show_as_approved()
     {
         // Arrange
         await using var fixture = new Fixture();
@@ -185,6 +185,9 @@ public sealed class ListInboxTests
             _ when searchQuery.EndsWith(" author:@me", StringComparison.Ordinal) =>
             [
                 GitHubResponses.PullRequest("CANDIDATE", 1, reviews: approval),
+                GitHubResponses.PullRequest("NO_REVIEW_DECISION", 6, reviews: approval, reviewDecision: null),
+                GitHubResponses.PullRequest("NO_REVIEW_DECISION_CHECKS_FAILING", 7, reviews: approval, reviewDecision: null, checks: "FAILURE"),
+                GitHubResponses.PullRequest("NO_REVIEW_DECISION_NOT_REVIEWED", 8, reviewDecision: null),
                 GitHubResponses.PullRequest("NOT_REVIEWED", 2),
                 GitHubResponses.PullRequest("ALREADY_APPROVED", 3, reviews: approval, reviewDecision: "APPROVED"),
                 GitHubResponses.PullRequest("DRAFT", 4, reviews: approval, isDraft: true),
@@ -197,10 +200,11 @@ public sealed class ListInboxTests
         var result = await fixture.Driver.ListInboxAsync(state: "open");
 
         // Assert
-        Assert.Equal(["CANDIDATE"], MergeStateLookupIds(fixture));
+        string[] lookedUpIds = ["CANDIDATE", "NO_REVIEW_DECISION"];
+        Assert.Equal(lookedUpIds, MergeStateLookupIds(fixture).Order());
         var mergeStateStatusById = AssertOk<InboxResponse>(result).Prs.ToDictionary(pr => pr.Id, pr => pr.MergeStateStatus);
-        Assert.Equal("CLEAN", mergeStateStatusById["CANDIDATE"]);
-        Assert.All(mergeStateStatusById.Where(entry => entry.Key != "CANDIDATE"), entry => Assert.Equal("UNKNOWN", entry.Value));
+        Assert.All(lookedUpIds, id => Assert.Equal("CLEAN", mergeStateStatusById[id]));
+        Assert.All(mergeStateStatusById.Where(entry => lookedUpIds.Contains(entry.Key) == false), entry => Assert.Equal("UNKNOWN", entry.Value));
     }
 
     [Fact]

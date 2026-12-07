@@ -55,6 +55,7 @@ export function status(pr: PullRequest): PullRequestStatus {
   if (pr.mergeable === "CONFLICTING") return "Merge conflict";
   if (pr.reviewDecision === "APPROVED") return "Approved";
   if (isMergeableWithOutdatedApproval(pr)) return "Approved";
+  if (isMergeableWithApprovalAndNoReviewDecision(pr)) return "Approved";
   if (isApprovedAfterChangesRequested) return "Approved after changes requested";
   return "Waiting for review";
 }
@@ -64,6 +65,14 @@ export function status(pr: PullRequest): PullRequestStatus {
 // reviewed, in a repo without a review rule, is not called approved.
 function isMergeableWithOutdatedApproval(pr: PullRequest): boolean {
   return pr.reviewDecision === "REVIEW_REQUIRED" && pr.mergeStateStatus === "CLEAN" && staleApprovers(pr).length > 0;
+}
+
+// GitHub reports no review decision when the repo's review rule is a ruleset instead of branch protection, so its
+// merge state stands in: CLEAN means every rule (code owners, approval of the last push) is met. The approval is
+// required so that a PR nobody has reviewed, in a repo without a review rule, is not called approved.
+function isMergeableWithApprovalAndNoReviewDecision(pr: PullRequest): boolean {
+  return pr.reviewDecision === null && pr.mergeStateStatus === "CLEAN" &&
+    pr.reviews.some((review) => review.state === "APPROVED") && changesRequestedReviews(pr).length === 0;
 }
 
 export function changesRequestedReviews(pr: PullRequest): PullRequest["reviews"] {
