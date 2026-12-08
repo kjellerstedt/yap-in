@@ -129,10 +129,10 @@ internal static partial class GitHubResponses
          "author":{"login":"__AUTHOR__","avatarUrl":"https://avatars.example/u"},
          "repository":{"nameWithOwner":"acme/search","name":"search","owner":{"login":"acme"},"isPrivate":true},
          "comments":{"totalCount":3,"nodes":[{"author":{"__typename":"Bot","login":"ci"}},{"author":{"__typename":"User","login":"a"}}]},
-         "reviewThreads":{"nodes":[{"comments":{"totalCount":3,"nodes":[{"author":{"__typename":"User","login":"b"}}]}},
-                                   {"comments":{"totalCount":2,"nodes":[{"author":{"__typename":"User","login":"codex[bot]"}}]}}]},
+         "reviewThreads":{"nodes":[{"isResolved":false,"comments":{"totalCount":3,"nodes":[{"author":{"__typename":"User","login":"b"}}]}},
+                                   {"isResolved":true,"comments":{"totalCount":2,"nodes":[{"author":{"__typename":"User","login":"codex[bot]"}}]}}]},
          "labels":{"nodes":[{"name":"bug","color":"ff0000"}]},"assignees":{"nodes":[]},
-         "reviewRequests":{"nodes":[{"requestedReviewer":{"__typename":"Team","slug":"cx"}}]},
+         "reviewRequests":{"nodes":[{"asCodeOwner":true,"requestedReviewer":{"__typename":"Team","slug":"cx"}}]},
          "latestReviews":{"nodes":__REVIEWS__},
          "commits":{"nodes":[{"commit":{"committedDate":"2026-11-20T09:12:39Z","statusCheckRollup":{"state":"__CHECKS__"}}}]},
          "stack":null,"stackEntry":null}

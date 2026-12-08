@@ -72,13 +72,13 @@ internal sealed record CommentConnection(int TotalCount, IReadOnlyList<CommentNo
 
 internal sealed record CommentNode(TypedActorNode? Author);
 
-internal sealed record ReviewThreadNode(CommentConnection? Comments);
+internal sealed record ReviewThreadNode(bool IsResolved, CommentConnection? Comments);
 
 internal sealed record TypedActorNode([property: JsonPropertyName("__typename")] string? TypeName, string? Login);
 
 internal sealed record LabelNode(string Name, string Color);
 
-internal sealed record ReviewRequestNode(RequestedReviewerNode? RequestedReviewer);
+internal sealed record ReviewRequestNode(bool AsCodeOwner, RequestedReviewerNode? RequestedReviewer);
 
 internal sealed record RequestedReviewerNode([property: JsonPropertyName("__typename")] string? TypeName, string? Login, string? Slug);
 

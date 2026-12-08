@@ -8,7 +8,7 @@ function pullRequest(overrides: Partial<PullRequest> = {}): PullRequest {
     createdAt: "2026-11-19T08:00:00Z", updatedAt: "2026-11-20T09:00:00Z", mergedAt: null, closedAt: null,
     additions: 10, deletions: 2, changedFiles: 1, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: "REVIEW_REQUIRED",
     head: "feat/tags", base: "main", author: "anna", authorAvatar: null, repo: "acme/search", owner: "acme", isPrivate: true,
-    comments: { human: 0, bot: 0 }, labels: [], assignees: [], reviewRequests: [], reviews: [],
+    comments: { human: 0, bot: 0 }, labels: [], assignees: [], reviewRequests: [], isCodeOwnerReviewRequested: false, unresolvedReviewThreadCount: 0, reviews: [],
     myReview: null, myReviewAt: null, lastCommitAt: null, checks: "SUCCESS", stack: null, relations: ["involved"],
     ...overrides,
   };

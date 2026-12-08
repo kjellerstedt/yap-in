@@ -13,7 +13,7 @@ function pullRequest(overrides: Partial<PullRequest> = {}): PullRequest {
     createdAt: "2026-11-19T08:00:00Z", updatedAt: "2026-11-20T09:00:00Z", mergedAt: null, closedAt: null,
     additions: 10, deletions: 2, changedFiles: 1, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: "REVIEW_REQUIRED",
     head: "feat/tags", base: "main", author: "anna", authorAvatar: null, repo: "acme/search", owner: "acme", isPrivate: true,
-    comments: { human: 0, bot: 0 }, labels: [], assignees: [], reviewRequests: [], reviews: [],
+    comments: { human: 0, bot: 0 }, labels: [], assignees: [], reviewRequests: [], isCodeOwnerReviewRequested: false, unresolvedReviewThreadCount: 0, reviews: [],
     myReview: null, myReviewAt: null, lastCommitAt: null, checks: "SUCCESS", stack: null, relations: ["involved"],
     ...overrides,
   };
@@ -84,6 +84,28 @@ describe("approved without a review decision", () => {
     expect(status(pullRequest({ reviewDecision: null, mergeStateStatus: "CLEAN" }))).toBe("Waiting for review");
     const reviews = [...approvedWithoutReviewDecision.reviews, { login: "anna", state: "CHANGES_REQUESTED", submittedAt: "2026-12-07T12:00:00Z" }];
     expect(status(pullRequest({ reviewDecision: null, reviews, mergeStateStatus: "CLEAN" }))).toBe("Waiting for review");
+  });
+});
+
+describe("approved without a review decision, blocked by unresolved threads", () => {
+  // TV4/tv4-infrastructure#11841: approved after the last commit, but the ruleset wants every thread resolved.
+  const approvedWithUnresolvedThread = {
+    reviewDecision: null, mergeStateStatus: "BLOCKED", unresolvedReviewThreadCount: 1, lastCommitAt: "2026-12-08T13:55:54Z",
+    reviews: [{ login: "jk", state: "APPROVED", submittedAt: "2026-12-08T14:34:21Z" }],
+  };
+
+  it("counts as Approved, since resolving threads is up to the author", () => {
+    expect(status(pullRequest(approvedWithUnresolvedThread))).toBe("Approved");
+  });
+
+  it("keeps waiting when something else could be what blocks it", () => {
+    const waiting = (overrides: Partial<PullRequest>) =>
+      expect(status(pullRequest({ ...approvedWithUnresolvedThread, ...overrides }))).toBe("Waiting for review");
+    waiting({ unresolvedReviewThreadCount: 0 });
+    waiting({ isCodeOwnerReviewRequested: true });
+    waiting({ checks: "FAILURE" });
+    waiting({ lastCommitAt: "2026-12-08T15:00:00Z" });
+    waiting({ reviews: [...approvedWithUnresolvedThread.reviews, { login: "anna", state: "CHANGES_REQUESTED", submittedAt: "2026-12-08T15:00:00Z" }] });
   });
 });
 

@@ -45,6 +45,8 @@ public sealed class ListInboxTests
         // Conversation comments (2 human, 1 bot) plus inline review threads, counted by who opened each (3 human, 2 bot).
         Assert.Equal(new CommentCountsResponse(Human: 5, Bot: 3), approved.Comments);
         Assert.Equal(["team:cx"], approved.ReviewRequests);
+        Assert.True(approved.IsCodeOwnerReviewRequested);
+        Assert.Equal(1, approved.UnresolvedReviewThreadCount);
         Assert.Equal("SUCCESS", approved.Checks);
         Assert.Null(prs["A"].MyReview);
     }

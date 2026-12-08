@@ -54,6 +54,8 @@ public sealed record PullRequest(
     IReadOnlyList<Label> Labels,
     IReadOnlyList<string> Assignees,
     IReadOnlyList<string> ReviewRequests,
+    bool IsCodeOwnerReviewRequested,
+    int UnresolvedReviewThreadCount,
     IReadOnlyList<Review> Reviews,
     string? MyReview,
     DateTimeOffset? MyReviewAt,

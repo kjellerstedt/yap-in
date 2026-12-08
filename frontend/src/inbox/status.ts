@@ -56,6 +56,7 @@ export function status(pr: PullRequest): PullRequestStatus {
   if (pr.reviewDecision === "APPROVED") return "Approved";
   if (isMergeableWithOutdatedApproval(pr)) return "Approved";
   if (isMergeableWithApprovalAndNoReviewDecision(pr)) return "Approved";
+  if (isBlockedByUnresolvedThreadsWithApprovalAndNoReviewDecision(pr)) return "Approved";
   if (isApprovedAfterChangesRequested) return "Approved after changes requested";
   return "Waiting for review";
 }
@@ -73,6 +74,20 @@ function isMergeableWithOutdatedApproval(pr: PullRequest): boolean {
 function isMergeableWithApprovalAndNoReviewDecision(pr: PullRequest): boolean {
   return pr.reviewDecision === null && pr.mergeStateStatus === "CLEAN" &&
     pr.reviews.some((review) => review.state === "APPROVED") && changesRequestedReviews(pr).length === 0;
+}
+
+// Such a repo may also require every review thread to be resolved, which blocks merging without saying anything about
+// the reviews; resolving threads is the author's job, so the PR still counts as approved. GitHub does not say which
+// rule blocks, so the others that can be seen must be ruled out: checks have passed, no code owner is still asked to
+// review, and an approval is newer than the last commit (a rule may require approval of the last push). A rule that
+// cannot be seen (a second approval, a required check that never reported) would be missed.
+function isBlockedByUnresolvedThreadsWithApprovalAndNoReviewDecision(pr: PullRequest): boolean {
+  const lastCommitAt = pr.lastCommitAt;
+  if (lastCommitAt === null) return false;
+  return pr.reviewDecision === null && pr.mergeStateStatus === "BLOCKED" && pr.unresolvedReviewThreadCount > 0 &&
+    (pr.checks === null || pr.checks === "SUCCESS") && pr.isCodeOwnerReviewRequested === false &&
+    pr.reviews.some((review) => review.state === "APPROVED" && review.submittedAt !== null && review.submittedAt > lastCommitAt) &&
+    changesRequestedReviews(pr).length === 0;
 }
 
 export function changesRequestedReviews(pr: PullRequest): PullRequest["reviews"] {

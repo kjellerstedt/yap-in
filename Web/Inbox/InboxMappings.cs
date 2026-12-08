@@ -44,6 +44,8 @@ internal static class InboxMappings
         Labels: pullRequest.Labels.Select(label => new LabelResponse(label.Name, label.Color)).ToList(),
         Assignees: pullRequest.Assignees,
         ReviewRequests: pullRequest.ReviewRequests,
+        IsCodeOwnerReviewRequested: pullRequest.IsCodeOwnerReviewRequested,
+        UnresolvedReviewThreadCount: pullRequest.UnresolvedReviewThreadCount,
         Reviews: pullRequest.Reviews.Select(review => new ReviewResponse(review.Login, review.State, GitHubTime(review.SubmittedAt))).ToList(),
         MyReview: pullRequest.MyReview,
         MyReviewAt: GitHubTime(pullRequest.MyReviewAt),

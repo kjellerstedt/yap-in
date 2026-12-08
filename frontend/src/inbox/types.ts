@@ -37,6 +37,8 @@ export interface PullRequest {
   labels: { name: string; color: string }[];
   assignees: string[];
   reviewRequests: string[];
+  isCodeOwnerReviewRequested: boolean;
+  unresolvedReviewThreadCount: number;
   reviews: { login: string; state: string; submittedAt: string | null }[];
   myReview: string | null;
   myReviewAt: string | null;

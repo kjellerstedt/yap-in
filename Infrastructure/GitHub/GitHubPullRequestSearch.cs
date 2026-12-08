@@ -29,11 +29,11 @@ internal sealed partial class GitHubPullRequestSearch(IProcessRunner processRunn
           author { login avatarUrl }
           repository { nameWithOwner name owner { login } isPrivate }
           comments(last: 100) { totalCount nodes { author { __typename login } } }
-          reviewThreads(last: 50) { nodes { comments(first: 1) { totalCount nodes { author { __typename login } } } } }
+          reviewThreads(last: 50) { nodes { isResolved comments(first: 1) { totalCount nodes { author { __typename login } } } } }
           labels(first: 10) { nodes { name color } }
           assignees(first: 10) { nodes { login } }
           reviewRequests(first: 20) {
-            nodes { requestedReviewer { __typename ... on User { login } ... on Team { slug } } }
+            nodes { asCodeOwner requestedReviewer { __typename ... on User { login } ... on Team { slug } } }
           }
           latestReviews(first: 20) { nodes { state submittedAt author { login } } }
           commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } } } }
@@ -150,7 +150,8 @@ internal sealed partial class GitHubPullRequestSearch(IProcessRunner processRunn
 
     // The inbox only reads merge state where the review decision does not settle whether an approval counts (status.ts):
     // an outdated approval that GitHub still lets through (isMergeableWithOutdatedApproval), and a repository whose review
-    // rule is a ruleset, for which GitHub reports no review decision at all (isMergeableWithApprovalAndNoReviewDecision).
+    // rule is a ruleset, for which GitHub reports no review decision at all (isMergeableWithApprovalAndNoReviewDecision,
+    // isBlockedByUnresolvedThreadsWithApprovalAndNoReviewDecision).
     // Looser than those rules on purpose: it skips the comparison of approval and commit times, so the staleness rule
     // lives in one place and a few extra lookups are the cost.
     private static bool CouldBeApprovedByMergeState(PullRequest pullRequest) =>
@@ -338,6 +339,8 @@ internal sealed partial class GitHubPullRequestSearch(IProcessRunner processRunn
             Labels: (node.Labels?.Nodes ?? []).OfType<LabelNode>().Select(label => new Label(label.Name, label.Color)).ToList(),
             Assignees: (node.Assignees?.Nodes ?? []).OfType<LoginNode>().Select(assignee => assignee.Login).OfType<string>().ToList(),
             ReviewRequests: ReviewRequestNames(node.ReviewRequests),
+            IsCodeOwnerReviewRequested: (node.ReviewRequests?.Nodes ?? []).Any(request => request?.AsCodeOwner == true),
+            UnresolvedReviewThreadCount: (node.ReviewThreads?.Nodes ?? []).Count(thread => thread?.IsResolved == false),
             Reviews: reviews,
             MyReview: myLatestReview?.State,
             MyReviewAt: myLatestReview?.SubmittedAt,
