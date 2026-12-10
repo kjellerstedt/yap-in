@@ -181,7 +181,7 @@ describe("folding", () => {
     expect(isHiddenFromList(mine, visibility(["owner:acme"]))).toBe(true);
   });
 
-  it("hides done PRs only while Hide done is on", () => {
+  it("hides done PRs only while Show done is off", () => {
     expect(isHiddenFromList(theirs, visibility([], { isDone: () => true }))).toBe(true);
     expect(isHiddenFromList(theirs, visibility([], { isDone: () => true, hideDone: false }))).toBe(false);
   });

@@ -92,17 +92,19 @@
   .search:focus-within { background: var(--toolbar-fill-strong); color: var(--text); }
   .search input, .search input:focus { flex: 1; min-width: 0; padding: 0; border: 0; background: none; box-shadow: none; outline: none; }
   .search input::placeholder { color: var(--muted); }
-  .hide-toggles {
+  .show-toggles {
     display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; flex: none;
     box-shadow: inset 0 0 0 1px var(--toolbar-line);
   }
-  .hide-label { padding: 0 6px 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-  .toolbar .hide-toggles button {
-    padding: 3px 11px; border-radius: 999px; white-space: nowrap; font-size: 12.5px; font-weight: 500; color: var(--muted);
+  .show-label { padding: 0 6px 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-ink); }
+  .toolbar .show-toggles button {
+    padding: 3px 11px; border-radius: 999px; white-space: nowrap; font-size: 12.5px; font-weight: 500; color: var(--text);
     transition: color .2s, background .25s;
   }
-  .toolbar .hide-toggles button:hover { color: var(--text); }
-  .toolbar .hide-toggles button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-ink); }
+  .toolbar .show-toggles button:hover { background: var(--toolbar-fill); }
+  /* Drafts, Bots or Done switched off leaves those PRs out. */
+  .toolbar .show-toggles button.excluded { text-decoration: line-through; text-decoration-thickness: 1.5px; color: var(--muted); opacity: .6; }
+  .toolbar .show-toggles button.excluded:hover { opacity: 1; }
   .segmented { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--toolbar-line); flex: none; }
   .toolbar .segmented button {
     display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; border-radius: 999px; white-space: nowrap;

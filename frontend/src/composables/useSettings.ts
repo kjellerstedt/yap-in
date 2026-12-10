@@ -14,6 +14,7 @@ export interface Settings {
   hideDrafts: boolean;
   hideBots: boolean;
   hideDone: boolean;
+  onlyOwnPrs: boolean;
   relations: PullRequestRelation[];
   statuses: PullRequestStatus[];
   excludedStatuses: PullRequestStatus[];
@@ -29,6 +30,7 @@ const DEFAULT_SETTINGS: Settings = {
   hideDrafts: false,
   hideBots: false,
   hideDone: true,
+  onlyOwnPrs: false,
   relations: [],
   statuses: [],
   excludedStatuses: ["Merged"],
@@ -54,6 +56,7 @@ export function settingsFromStored(stored: unknown): Settings {
     hideDrafts: flag(saved.hideDrafts, DEFAULT_SETTINGS.hideDrafts),
     hideBots: flag(saved.hideBots, DEFAULT_SETTINGS.hideBots),
     hideDone: flag(saved.hideDone, DEFAULT_SETTINGS.hideDone),
+    onlyOwnPrs: flag(saved.onlyOwnPrs, DEFAULT_SETTINGS.onlyOwnPrs),
     relations: stringsIn(saved.relations).filter((relation): relation is PullRequestRelation => RELATIONS.includes(relation as PullRequestRelation)),
     statuses: stringsIn(saved.statuses).filter(isPullRequestStatus),
     excludedStatuses: "excludedStatuses" in saved

@@ -6,7 +6,7 @@ import { matchesSearch } from "./inbox/search";
 import { status, type PullRequestStatus } from "./inbox/status";
 import { relativeTime } from "./inbox/time";
 import type { PullRequest } from "./inbox/types";
-import { isHiddenFromList, type ListVisibility } from "./inbox/visibility";
+import { isHiddenFromList, isOwnPr, type ListVisibility } from "./inbox/visibility";
 import { provideInboxContext } from "./composables/inboxContext";
 import { useReviews } from "./composables/useReviews";
 import { useInbox } from "./composables/useInbox";
@@ -18,7 +18,7 @@ import PullRequestRow from "./components/PullRequestRow.vue";
 import SettingsPanel from "./components/SettingsPanel.vue";
 import StatusCards from "./components/StatusCards.vue";
 
-const HIDE_TOGGLES = [
+const HIDE_SETTING_TOGGLES = [
   { setting: "hideDrafts", name: "Drafts" },
   { setting: "hideBots", name: "Bots" },
   { setting: "hideDone", name: "Done" },
@@ -43,10 +43,11 @@ const toolbar = ref<HTMLElement | null>(null);
 const settingsPill = ref<HTMLButtonElement | null>(null);
 const isSettingsOpen = ref(false);
 
-// The toolbar filters except "Hide done": the status cards count done PRs as hidden rather than leaving them out.
+// The toolbar filters except "Show done": the status cards count done PRs as hidden rather than leaving them out.
 const prsMatchingFiltersOtherThanDone = computed(() => {
   const query = searchText.value.trim();
   return allPrs().filter((pr) =>
+    (settings.onlyOwnPrs === false || isOwnPr(pr, viewer())) &&
     (settings.hideDrafts === false || pr.isDraft === false) &&
     (settings.hideBots === false || (isBotAuthor(pr) === false && botKind(pr) === null)) &&
     (settings.relations.length === 0 || pr.relations.some((relation) => settings.relations.includes(relation))) &&
@@ -119,7 +120,7 @@ function closeSettingsOnClickOutside(event: MouseEvent) {
   if (isSettingsOpen.value === false) return;
   const target = event.target as Element;
   if (target.closest("#settings-panel") || settingsPill.value?.contains(target)) return;
-  // A click on the search or a hide toggle keeps the focus it gave them.
+  // A click on the search or a show toggle keeps the focus it gave them.
   if (toolbar.value?.contains(target)) isSettingsOpen.value = false;
   else closeSettingsReturningFocus();
 }
@@ -181,16 +182,22 @@ onBeforeUnmount(() => {
           <input id="q" ref="searchInput" v-model="searchText" type="search" placeholder="Filter: text, repo:, author:, label:, -term" aria-label="Filter pull requests" autocomplete="off">
           <kbd>/</kbd>
         </label>
-        <div class="hide-toggles" role="group" aria-label="Hide">
-          <span class="hide-label" aria-hidden="true">Hide</span>
+        <div class="show-toggles" role="group" aria-label="Show">
+          <span class="show-label" aria-hidden="true">Show</span>
           <button
-            v-for="hideToggle in HIDE_TOGGLES"
-            :key="hideToggle.setting"
             type="button"
-            :title="`Hide ${hideToggle.name.toLowerCase()}`"
-            :aria-pressed="settings[hideToggle.setting]"
-            @click="settings[hideToggle.setting] = !settings[hideToggle.setting]"
-          >{{ hideToggle.name }}</button>
+            :title="settings.onlyOwnPrs ? 'Showing only your PRs: click to show everyone\'s' : 'Showing everyone\'s PRs: click to show only yours'"
+            @click="settings.onlyOwnPrs = !settings.onlyOwnPrs"
+          >{{ settings.onlyOwnPrs ? "Mine" : "All" }}</button>
+          <button
+            v-for="hideSettingToggle in HIDE_SETTING_TOGGLES"
+            :key="hideSettingToggle.setting"
+            type="button"
+            :title="`${settings[hideSettingToggle.setting] ? 'Show' : 'Hide'} ${hideSettingToggle.name.toLowerCase()}`"
+            :class="{ excluded: settings[hideSettingToggle.setting] }"
+            :aria-pressed="settings[hideSettingToggle.setting] === false"
+            @click="settings[hideSettingToggle.setting] = !settings[hideSettingToggle.setting]"
+          >{{ hideSettingToggle.name }}</button>
         </div>
         <button
           ref="settingsPill"
